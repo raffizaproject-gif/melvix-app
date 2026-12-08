@@ -593,8 +593,8 @@ textarea.field.bio { height: auto; resize: none; font: inherit; line-height: 1.4
 .cbox { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 6px 6px 22px; border-radius: 999px;
   background: var(--c-card); border: 1px solid var(--c-card-b); box-shadow: var(--c-shadow); }
 .cbox:focus-within { box-shadow: var(--c-shadow), 0 0 0 3px rgba(92,203,238,.25); }
-.screen.chat .cbox input { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; background: none; border-radius: 0; color: var(--text); }
-.screen.chat .cbox input::placeholder { color: var(--c-meta); }
+.screen.chat .cbox textarea { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; background: none; border-radius: 0; color: var(--text); }
+.screen.chat .cbox textarea::placeholder { color: var(--c-meta); }
 .screen.chat .send { width: 46px; height: 46px; background: var(--c-send-off); color: var(--c-meta); box-shadow: none;
   transition: background .25s, color .25s, transform .35s cubic-bezier(.34,1.56,.64,1), box-shadow .25s; }
 .screen.chat .send svg { width: 20px; height: 20px; stroke-width: 2.2; }
@@ -626,7 +626,7 @@ textarea.field.bio { height: auto; resize: none; font: inherit; line-height: 1.4
 .screen.chat .cbox { height: 52px; padding: 0 8px 0 20px; gap: 2px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.55), var(--c-shadow); }
 [data-theme="dark"] .screen.chat .cbox { background: linear-gradient(180deg, #35373f, #2b2d34); border-color: rgba(255,255,255,.1); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 6px 18px rgba(0,0,0,.4); }
-.screen.chat .cbox input { font-size: 16px; caret-color: #e0b25c; }
+.screen.chat .cbox textarea { font-size: 16px; caret-color: #e0b25c; }
 .cin-ic { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--c-meta); transition: transform .3s cubic-bezier(.34,1.56,.64,1), opacity .2s, width .25s; }
 .cin-ic svg { width: 23px; height: 23px; stroke-width: 1.7; }
 .cin-ic:active { transform: scale(.85); }
@@ -1163,7 +1163,12 @@ body:has(.fireparty) .firebar .fire:not(.dead) img { visibility: hidden; }
 .loupe .lglass::after { content: ''; position: absolute; inset: 1px; border-radius: inherit; padding: 2px; background: conic-gradient(from 200deg, transparent, rgba(0,150,255,.65) 40deg, rgba(255,190,40,.6) 75deg, rgba(40,40,60,.35) 105deg, transparent 150deg, transparent 220deg, rgba(255,180,60,.35) 260deg, rgba(60,170,255,.35) 290deg, transparent 330deg); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
 .loupe.out .lbody { opacity: 0; transform: translateY(40px) scale(.3); }
 .loupe.copied .lbody { animation: loupeCopy .5s cubic-bezier(.3,1.4,.5,1); }
-.screen.chat .cbox input::selection { background: rgba(0,136,255,.25); }
+.screen.chat .cbox textarea::selection { background: rgba(0,136,255,.25); }
 @keyframes loupeIn { from { transform: translateY(46px) scale(.25, .15); opacity: 0; } }
 @keyframes loupeCopy { 30% { transform: scale(1.2, .86); } 60% { transform: scale(.93, 1.1); } }
 @media (prefers-reduced-motion: reduce) { .loupe .lbody, .loupe.copied .lbody { animation: none; transition: none; } }
+
+/* kolom ketik beberapa baris, tumbuh ke atas seperti WhatsApp */
+.screen.chat .cbox { height: auto; min-height: 52px; border-radius: 26px; }
+.screen.chat .cbox textarea { height: 44px; max-height: 120px; padding: 11px 0; line-height: 22px; font-family: inherit; resize: none; outline: none; overflow-y: auto; scrollbar-width: none; }
+html, body { overflow: hidden; overscroll-behavior: none; }
