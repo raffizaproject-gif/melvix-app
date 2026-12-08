@@ -329,7 +329,7 @@ const ERR = {
   'permission-denied': tr('Akses ditolak. Periksa aturan Firestore.')
 };
 const errMsg = e => ERR[e.code] || e.message || tr('Terjadi kesalahan.');
-const myInfo = () => ({ name: (profile && profile.name) || me.displayName || (me.email || tr('Saya')).split('@')[0], photoURL: (profile && profile.photoURL) || '', gender: (profile && profile.gender) || '', deco: (profile && profile.deco) || '' });
+const myInfo = () => ({ name: (profile && profile.name) || me.displayName || tr('Saya'), photoURL: (profile && profile.photoURL) || '', gender: (profile && profile.gender) || '', deco: (profile && profile.deco) || '' });
 
 /* ---------- centang biru ---------- */
 // Daftar akun terverifikasi: koleksi verified/{uid}, hanya bisa diisi lewat Firebase Console.
@@ -497,13 +497,28 @@ function listenVerified() {
 }
 
 /* ---------- auth ---------- */
+// Email tidak disimpan di profil publik. Pencarian lewat email memakai indeks emails/{hash}.
+async function emailKey(email) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email.trim().toLowerCase()));
+  return Array.from(new Uint8Array(buf), x => x.toString(16).padStart(2, '0')).join('');
+}
+async function protectEmail(u, ref, data) {
+  if ('email' in data || 'emailLower' in data) {
+    try { await ref.update({ email: FV.delete(), emailLower: FV.delete() }); delete data.email; delete data.emailLower; }
+    catch (e) { console.warn('Gagal menghapus email dari profil', e); }
+  }
+  if (!u.email) return;
+  try { await db.collection('emails').doc(await emailKey(u.email)).set({ uid: u.uid }); }
+  catch (e) { console.warn('Gagal membuat indeks email', e); }
+}
 async function ensureUser(u) {
   const ref = db.collection('users').doc(u.uid);
   const snap = await ref.get();
-  if (snap.exists) return snap.data();
-  const name = u.displayName || (u.email || tr('Pengguna')).split('@')[0];
-  const data = { uid: u.uid, name, nameLower: name.toLowerCase(), email: u.email || '', emailLower: (u.email || '').toLowerCase(), photoURL: '', createdAt: FV.serverTimestamp(), discoverable: true };
+  if (snap.exists) { const old = snap.data(); await protectEmail(u, ref, old); return old; }
+  const name = u.displayName || tr('Pengguna');
+  const data = { uid: u.uid, name, nameLower: name.toLowerCase(), photoURL: '', createdAt: FV.serverTimestamp(), discoverable: true };
   await ref.set(data);
+  await protectEmail(u, ref, data);
   return data;
 }
 
@@ -1401,7 +1416,11 @@ function openSearch() {
       try {
         const col = db.collection('users');
         let docs;
-        if (t.includes('@') && !t.startsWith('@')) docs = (await col.where('emailLower', '==', t).get()).docs;
+        if (t.includes('@') && !t.startsWith('@')) {
+          const hit = await db.collection('emails').doc(await emailKey(t)).get();
+          const d = hit.exists ? await col.doc(hit.data().uid).get() : null;
+          docs = d && d.exists ? [d] : [];
+        }
         else {
           const q = t.replace(/^@/, '');
           const range = f => col.where(f, '>=', q).where(f, '<=', q + '\uf8ff').limit(15).get();
@@ -1597,7 +1616,7 @@ function attachLoupe(input) {
   };
   const show = () => {
     const v = input.value;
-    if (!v || !input.isConnected) return hide();
+    if (!v || !input.isConnected || v.includes('\n') || input.scrollHeight > 60) return hide();
     const r = input.getBoundingClientRect(), cs = getComputedStyle(input);
     const ar = app.getBoundingClientRect();
     const pad = parseFloat(cs.paddingLeft) || 0;
@@ -1666,7 +1685,7 @@ async function renderChat(peerUid) {
   const id = cid(me.uid, peerUid);
   const head = el('div', { class: 'chead' });
   const msgs = el('div', { class: 'msgs' }, el('div', { class: 'hint' }, tr('Memuat…')));
-  const input = el('input', { placeholder: tr('Pesan'), autocomplete: 'off', enterkeyhint: 'send', 'aria-label': tr('Pesan') });
+  const input = el('textarea', { rows: '1', placeholder: tr('Pesan'), autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'enter', 'aria-label': tr('Pesan') });
   const send = el('button', { class: 'send', type: 'button', 'aria-label': tr('Kirim') }, icon('up'));
 
   // balas pesan: pratinjau di atas kolom ketik, kutipan di gelembung
@@ -1724,9 +1743,22 @@ async function renderChat(peerUid) {
   const waveB = el('button', { class: 'cin-ic', type: 'button', 'aria-label': tr('Pesan suara'), onclick: () => toast(tr('Pesan suara segera hadir.')) }, icon('wave'));
   const emoB = el('button', { class: 'cin-ic', type: 'button', 'aria-label': 'Emoji' }, icon('sticker'));
   const box = el('div', { class: 'cbox' }, input, waveB, emoB);
-  const sync = () => { const has = !!input.value.trim(); send.classList.toggle('ready', has); box.classList.toggle('typing', has); send.replaceChildren(icon(has ? 'up' : 'mic')); send.setAttribute('aria-label', has ? tr('Kirim') : tr('Pesan suara')); };
+  const grow = () => { input.style.height = 'auto'; if (input.value) input.style.height = Math.min(input.scrollHeight, 120) + 'px'; };
+  const sync = () => { grow(); const has = !!input.value.trim(); send.classList.toggle('ready', has); box.classList.toggle('typing', has); send.replaceChildren(icon(has ? 'up' : 'mic')); send.setAttribute('aria-label', has ? tr('Kirim') : tr('Pesan suara')); };
   input.addEventListener('input', sync);
   attachLoupe(input);
+  // seperti WhatsApp: menekan tombol kirim tidak menutup keyboard
+  send.addEventListener('pointerdown', e => e.preventDefault());
+  send.addEventListener('mousedown', e => e.preventDefault());
+  // saat keyboard muncul atau kolom membesar, pesan terbawah tetap terlihat
+  if (window.ResizeObserver) {
+    let last = 0;
+    new ResizeObserver(() => {
+      const h = msgs.clientHeight;
+      if (last && h < last && msgs.scrollHeight - msgs.scrollTop - last < 80) msgs.scrollTop = msgs.scrollHeight;
+      last = h;
+    }).observe(msgs);
+  }
   clip.onclick = () => {
     clip.classList.add('on');
     const item = (ic, cls, label, desc, inp, i) => el('button', { class: 'aitem', type: 'button', style: '--d:' + i, onclick: () => { close(); inp.click(); } },
@@ -1865,7 +1897,10 @@ async function renderChat(peerUid) {
     try { await sendMsg({ text }, text); }
     catch (e) { input.value = text; sync(); toast(errMsg(e)); }
   };
-  input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSend(); } };
+  // komputer: Enter mengirim, Shift+Enter baris baru. HP: Enter selalu baris baru.
+  input.onkeydown = e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); doSend(); }
+  };
 }
 
 /* hasil login via redirect (jika popup diblokir) */
